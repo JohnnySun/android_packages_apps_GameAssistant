@@ -1,0 +1,24 @@
+android_app {
+    name: "GameAssistantNative",
+    overrides: ["GameAssistant"],
+    srcs: ["src/**/*.java"],
+    resource_dirs: ["res"],
+    manifest: "AndroidManifest.xml",
+    certificate: "platform",
+    platform_apis: true,
+}
+
+java_test_host {
+    name: "GameAssistantNativeHostTests",
+    srcs: [
+        "src/com/odin2/gameassistant/foreground/ForegroundGameCoordinator.java",
+        "src/com/odin2/gameassistant/profile/**/*.java",
+        "src/com/odin2/gameassistant/runtime/ReceiverLifecycle.java",
+        "src/com/odin2/gameassistant/touchmapping/ReconnectBackoff.java",
+        "src/com/odin2/gameassistant/touchmapping/TouchMappingConnectionController.java",
+        "tests/src/**/*.java",
+    ],
+    test_options: {
+        unit_test: true,
+    },
+}
