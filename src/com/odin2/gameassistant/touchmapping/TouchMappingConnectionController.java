@@ -14,6 +14,15 @@ public final class TouchMappingConnectionController {
         boolean bind(Callback callback);
 
         void unbind();
+
+        /**
+         * Whether the component exists at all. A component the package manager
+         * has never heard of does not come back from waiting, so the controller
+         * stops instead of retrying it forever.
+         */
+        default boolean isAvailable() {
+            return true;
+        }
     }
 
     public interface Cancellable {
@@ -81,6 +90,12 @@ public final class TouchMappingConnectionController {
     private void connectNow() {
         pendingRetry = null;
         if (!started) {
+            return;
+        }
+        if (!connector.isAvailable()) {
+            // This port does not ship the stock TouchMapping app, so the
+            // component is absent rather than temporarily unreachable. Backing
+            // off to a bind attempt a minute, forever, would never succeed.
             return;
         }
         binding = true;

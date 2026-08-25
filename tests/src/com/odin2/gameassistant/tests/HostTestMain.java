@@ -19,6 +19,7 @@ public final class HostTestMain {
         foregroundUpdatesAreEventDrivenAndDeduplicated();
         reconnectBackoffIsBoundedAndResettable();
         touchMappingConnectionHasOneRetryAndCancelsOnStop();
+        touchMappingConnectionGivesUpOnAnAbsentComponent();
         System.out.println("GameAssistant Stage 1 host tests passed");
     }
 
@@ -79,6 +80,34 @@ public final class HostTestMain {
         assertEquals(4_000L, backoff.takeNextDelayMillis(), "bounded delay");
         backoff.reset();
         assertEquals(1_000L, backoff.takeNextDelayMillis(), "reset delay");
+    }
+
+    /**
+     * The stock TouchMapping app is not shipped by this port, so its component
+     * is absent rather than temporarily unreachable. Retrying it on a timer
+     * forever costs a bind attempt a minute and can never succeed.
+     */
+    private static void touchMappingConnectionGivesUpOnAnAbsentComponent() {
+        FakeConnector connector = new FakeConnector();
+        FakeScheduler scheduler = new FakeScheduler();
+        TouchMappingConnectionController controller = new TouchMappingConnectionController(
+                connector, scheduler, new ReconnectBackoff(1_000, 8_000));
+        connector.available = false;
+
+        controller.start();
+        assertEquals(0, connector.bindCount, "an absent component is never bound");
+        assertEquals(0, scheduler.scheduleCount, "an absent component schedules no retry");
+        assertTrue(!controller.isConnected(), "an absent component is not connected");
+
+        // A component that is merely unreachable still retries, as before.
+        FakeConnector present = new FakeConnector();
+        FakeScheduler presentScheduler = new FakeScheduler();
+        TouchMappingConnectionController retrying = new TouchMappingConnectionController(
+                present, presentScheduler, new ReconnectBackoff(1_000, 8_000));
+        retrying.start();
+        assertEquals(1, present.bindCount, "a present component is bound");
+        assertEquals(1, presentScheduler.scheduleCount, "a failed bind still retries");
+        retrying.stop();
     }
 
     private static void touchMappingConnectionHasOneRetryAndCancelsOnStop() {
@@ -174,7 +203,13 @@ public final class HostTestMain {
         int bindCount;
         int unbindCount;
         boolean bindResult;
+        boolean available = true;
         TouchMappingConnectionController.Callback callback;
+
+        @Override
+        public boolean isAvailable() {
+            return available;
+        }
 
         @Override
         public boolean bind(TouchMappingConnectionController.Callback newCallback) {

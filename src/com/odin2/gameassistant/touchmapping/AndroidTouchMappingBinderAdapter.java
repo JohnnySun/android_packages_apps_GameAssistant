@@ -28,6 +28,12 @@ public final class AndroidTouchMappingBinderAdapter
     }
 
     @Override
+    public boolean isAvailable() {
+        Intent intent = new Intent().setComponent(SERVICE_COMPONENT);
+        return context.getPackageManager().resolveService(intent, 0) != null;
+    }
+
+    @Override
     public synchronized boolean bind(TouchMappingConnectionController.Callback callback) {
         if (connection != null) {
             return true;
