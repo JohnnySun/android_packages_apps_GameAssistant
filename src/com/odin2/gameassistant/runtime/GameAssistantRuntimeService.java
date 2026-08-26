@@ -165,9 +165,12 @@ public final class GameAssistantRuntimeService extends Service {
      */
     private void startWatchingForTheChord() {
         lastOverlayRequest = SystemProperties.getInt(OVERLAY_REQUEST_PROPERTY, 0);
+        Log.d(TAG, "chord watch armed at " + lastOverlayRequest);
         overlayRequestWatcher = () -> {
-            int request = SystemProperties.getInt(OVERLAY_REQUEST_PROPERTY, lastOverlayRequest);
-            if (request == lastOverlayRequest) {
+            int request = SystemProperties.getInt(OVERLAY_REQUEST_PROPERTY, -1);
+            Log.d(TAG, "property change seen; chord counter=" + request
+                    + " last=" + lastOverlayRequest);
+            if (request < 0 || request == lastOverlayRequest) {
                 return;
             }
             lastOverlayRequest = request;

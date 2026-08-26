@@ -2,6 +2,10 @@
 <resources>
     <string name="app_name">Game Assistant</string>
     <string name="tile_label">Game Assistant</string>
+    <!-- The tile's state line. Android 16 renders a custom tile icon-only until
+         it has a label and a subtitle, which is what makes it unreadable. -->
+    <string name="tile_state_on">On</string>
+    <string name="tile_state_off">Off</string>
 
     <!-- Overlay rows. The model works in ids; these are what a person reads. -->
     <string name="overlay_row_performance">Performance</string>
