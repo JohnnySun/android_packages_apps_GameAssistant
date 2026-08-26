@@ -10,6 +10,7 @@ import android.view.View;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import com.odin2.gameassistant.R;
 import java.util.List;
 import java.util.Objects;
 
@@ -41,6 +42,9 @@ public final class GameOverlayWindow {
         void onValueChanged(OverlayItem item);
     }
 
+    private static final int MATCH_PARENT = LinearLayout.LayoutParams.MATCH_PARENT;
+    private static final int WRAP_CONTENT = LinearLayout.LayoutParams.WRAP_CONTENT;
+
     private static final int PANEL_BACKGROUND = 0xE6101418;
     private static final int ROW_SELECTED = 0xFF2B7FFF;
     private static final int TEXT_PRIMARY = Color.WHITE;
@@ -52,7 +56,7 @@ public final class GameOverlayWindow {
 
     private OverlayMenuModel model;
     private LinearLayout panel;
-    private List<TextView> rows;
+    private List<LinearLayout> rows;
 
     public GameOverlayWindow(Context context, ValueListener valueListener) {
         this.context = Objects.requireNonNull(context, "context");
@@ -122,11 +126,24 @@ public final class GameOverlayWindow {
         layout.setBackground(background);
 
         rows = new java.util.ArrayList<>();
-        for (OverlayItem item : menu.items()) {
-            TextView row = new TextView(context);
-            row.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-            row.setPadding(dp(12), dp(8), dp(12), dp(8));
-            layout.addView(row);
+        for (int index = 0; index < menu.items().size(); index++) {
+            // Name on the left, value pushed to the right edge. A row that read
+            // "Performance    Performance" - the id beside a value that happens
+            // to share its name - is what this replaces.
+            LinearLayout row = new LinearLayout(context);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setPadding(dp(14), dp(9), dp(14), dp(9));
+
+            TextView name = new TextView(context);
+            name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+            row.addView(name, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f));
+
+            TextView value = new TextView(context);
+            value.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+            value.setPadding(dp(24), 0, 0, 0);
+            row.addView(value, new LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT));
+
+            layout.addView(row, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
             rows.add(row);
         }
         redraw();
@@ -183,12 +200,27 @@ public final class GameOverlayWindow {
         List<OverlayItem> items = model.items();
         for (int index = 0; index < items.size(); index++) {
             OverlayItem item = items.get(index);
-            TextView row = rows.get(index);
-            row.setText(item.id() + "    " + item.value());
-            boolean selected = index == model.selectedIndex();
-            row.setTextColor(item.enabled() ? TEXT_PRIMARY : TEXT_DIMMED);
-            row.setBackgroundColor(selected ? ROW_SELECTED : Color.TRANSPARENT);
+            LinearLayout row = rows.get(index);
+            TextView name = (TextView) row.getChildAt(0);
+            TextView value = (TextView) row.getChildAt(1);
+
+            name.setText(label(OverlayLabels.rowLabel(item.id()), item.id()));
+            // A disabled row's value is not a state the user chose, so it says
+            // why the row cannot be used instead of showing a stale value.
+            value.setText(item.enabled()
+                    ? label(OverlayLabels.valueLabel(item.id(), item.value()), item.value())
+                    : context.getString(R.string.overlay_value_unavailable));
+
+            int colour = item.enabled() ? TEXT_PRIMARY : TEXT_DIMMED;
+            name.setTextColor(colour);
+            value.setTextColor(colour);
+            row.setBackgroundColor(index == model.selectedIndex() ? ROW_SELECTED : Color.TRANSPARENT);
         }
+    }
+
+    /** Falls back to the raw id so an unlabelled row looks wrong rather than blank. */
+    private String label(int resourceId, String fallback) {
+        return resourceId == 0 ? fallback : context.getString(resourceId);
     }
 
     private int dp(int value) {

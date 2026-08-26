@@ -8,6 +8,7 @@ import android.content.IntentFilter;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.SystemProperties;
 import android.util.Log;
 import com.odin2.gameassistant.foreground.ForegroundGameCoordinator;
 import com.odin2.gameassistant.foreground.TaskStackForegroundGameMonitor;
@@ -34,6 +35,16 @@ public final class GameAssistantRuntimeService extends Service {
     private static final String TAG = "GameAssistantRuntime";
     private static final String PERFORMANCE_ROW = "performance";
     private static final String TOUCH_MAPPING_ROW = "touch_mapping";
+    /**
+     * Bumped by rsinputd once per overlay chord.
+     *
+     * <p>The daemon is the only thing that sees the pad before the framework,
+     * so it is the only thing that can recognise a chord without this app
+     * becoming an accessibility service. It reports the press as a counter
+     * rather than a flag, so two presses are two events and neither is lost to
+     * sampling.
+     */
+    private static final String OVERLAY_REQUEST_PROPERTY = "sys.odin.overlay_request";
     private static final long INITIAL_RECONNECT_DELAY_MILLIS = 1_000;
     private static final long MAXIMUM_RECONNECT_DELAY_MILLIS = 60_000;
 
@@ -55,6 +66,8 @@ public final class GameAssistantRuntimeService extends Service {
     private AndroidTouchMappingBinderAdapter touchMappingAdapter;
     private GameOverlayWindow overlay;
     private PerformanceGateway performanceGateway;
+    private Runnable overlayRequestWatcher;
+    private int lastOverlayRequest;
 
     @Override
     public void onCreate() {
@@ -96,6 +109,7 @@ public final class GameAssistantRuntimeService extends Service {
 
         performanceGateway = new AidlPerformanceGateway();
         overlay = new GameOverlayWindow(this, this::applyItem);
+        startWatchingForTheChord();
 
         foregroundMonitor.start();
         touchMappingConnection.start();
@@ -141,6 +155,27 @@ public final class GameAssistantRuntimeService extends Service {
         }
     }
 
+    /**
+     * Watches the counter rsinputd bumps.
+     *
+     * <p>The callback fires for any property change, so the counter is compared
+     * rather than trusted. It is seeded with whatever the property already
+     * holds, because the daemon has been running since boot and a stale value
+     * must not open the overlay the moment the runtime starts.
+     */
+    private void startWatchingForTheChord() {
+        lastOverlayRequest = SystemProperties.getInt(OVERLAY_REQUEST_PROPERTY, 0);
+        overlayRequestWatcher = () -> {
+            int request = SystemProperties.getInt(OVERLAY_REQUEST_PROPERTY, lastOverlayRequest);
+            if (request == lastOverlayRequest) {
+                return;
+            }
+            lastOverlayRequest = request;
+            new Handler(Looper.getMainLooper()).post(this::toggleOverlay);
+        };
+        SystemProperties.addChangeCallback(overlayRequestWatcher);
+    }
+
     private void toggleOverlay() {
         if (overlay == null) {
             return;
@@ -159,6 +194,10 @@ public final class GameAssistantRuntimeService extends Service {
 
     @Override
     public void onDestroy() {
+        if (overlayRequestWatcher != null) {
+            SystemProperties.removeChangeCallback(overlayRequestWatcher);
+            overlayRequestWatcher = null;
+        }
         if (overlay != null) {
             overlay.hide();
         }

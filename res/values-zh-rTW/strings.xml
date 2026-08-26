@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="overlay_row_performance">效能模式</string>
+    <string name="overlay_row_touch_mapping">觸控對應</string>
+
+    <string name="overlay_performance_system">系統管理</string>
+    <string name="overlay_performance_normal">一般</string>
+    <string name="overlay_performance_performance">效能</string>
+    <string name="overlay_performance_high">高效能</string>
+
+    <string name="overlay_touch_mapping_off">關閉</string>
+    <string name="overlay_touch_mapping_on">開啟</string>
+
+    <string name="overlay_value_unavailable">無法使用</string>
+</resources>

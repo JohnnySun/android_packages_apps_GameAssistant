@@ -2,4 +2,20 @@
 <resources>
     <string name="app_name">Game Assistant</string>
     <string name="tile_label">Game Assistant</string>
+
+    <!-- Overlay rows. The model works in ids; these are what a person reads. -->
+    <string name="overlay_row_performance">Performance</string>
+    <string name="overlay_row_touch_mapping">Touch mapping</string>
+
+    <!-- Performance values, in the order the performance service encodes them. -->
+    <string name="overlay_performance_system">System</string>
+    <string name="overlay_performance_normal">Normal</string>
+    <string name="overlay_performance_performance">Performance</string>
+    <string name="overlay_performance_high">High</string>
+
+    <string name="overlay_touch_mapping_off">Off</string>
+    <string name="overlay_touch_mapping_on">On</string>
+
+    <!-- Shown in place of a value when the daemon behind a row cannot be reached. -->
+    <string name="overlay_value_unavailable">Unavailable</string>
 </resources>
