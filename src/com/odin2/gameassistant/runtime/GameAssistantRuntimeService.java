@@ -61,7 +61,6 @@ public final class GameAssistantRuntimeService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
-        RuntimeStateStore.setEnabled(true);
 
         PerGameProfileResolver profileResolver =
                 new PerGameProfileResolver(new EmptyProfileStore());
@@ -182,7 +181,6 @@ public final class GameAssistantRuntimeService extends Service {
         if (receiverLifecycle != null) {
             receiverLifecycle.stop();
         }
-        RuntimeStateStore.setEnabled(false);
         super.onDestroy();
     }
 

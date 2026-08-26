@@ -18,11 +18,18 @@ public final class FloatingWindowTileService extends TileService {
     @Override
     public void onClick() {
         super.onClick();
+        // The tile owns the switch, not the service. onDestroy runs whenever
+        // the service goes away - including when the system reclaims it - and
+        // writing the flag there would turn the feature off behind the user's
+        // back and leave it off across the next reboot.
+        boolean turningOn = !RuntimeStateStore.isEnabled(this);
+        RuntimeStateStore.setEnabled(this, turningOn);
+
         Intent runtimeIntent = new Intent(this, GameAssistantRuntimeService.class);
-        if (RuntimeStateStore.isEnabled()) {
-            stopService(runtimeIntent);
-        } else {
+        if (turningOn) {
             startService(runtimeIntent);
+        } else {
+            stopService(runtimeIntent);
         }
         updateState();
     }
@@ -32,7 +39,7 @@ public final class FloatingWindowTileService extends TileService {
         if (tile == null) {
             return;
         }
-        boolean enabled = RuntimeStateStore.isEnabled();
+        boolean enabled = RuntimeStateStore.isEnabled(this);
         // Android 16 renders a custom tile as a bare icon until it carries both
         // a label and a subtitle. Without them this was a gamepad glyph with no
         // text at all - unfindable in a shade where every other tile is

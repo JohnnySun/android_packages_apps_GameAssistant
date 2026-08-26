@@ -5,6 +5,7 @@
     <uses-permission android:name="android.permission.MANAGE_ACTIVITY_TASKS" />
     <!-- The overlay draws over the running game as TYPE_APPLICATION_OVERLAY. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:allowBackup="false"
@@ -12,6 +13,20 @@
         android:directBootAware="true"
         android:label="@string/app_name"
         android:supportsRtl="true">
+
+        <!-- Brings the runtime back after a reboot. LOCKED_BOOT_COMPLETED as
+             well, because the state lives in device-protected storage and the
+             pad chord has no reason to wait for an unlock. -->
+        <receiver
+            android:name=".runtime.BootReceiver"
+            android:directBootAware="true"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
         <service
             android:name=".runtime.GameAssistantRuntimeService"
