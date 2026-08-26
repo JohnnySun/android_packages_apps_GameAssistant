@@ -35,6 +35,7 @@ sources=(
   "$repo_dir/src/com/odin2/gameassistant/overlay/MenuOutcome.java"
   "$repo_dir/src/com/odin2/gameassistant/overlay/OverlayItem.java"
   "$repo_dir/src/com/odin2/gameassistant/overlay/OverlayMenuModel.java"
+  "$repo_dir/src/com/odin2/gameassistant/overlay/PerformanceModes.java"
   "$repo_dir/src/com/odin2/gameassistant/touchmapping/ReconnectBackoff.java"
   "$repo_dir/src/com/odin2/gameassistant/touchmapping/TouchMappingConnectionController.java"
   "$repo_dir/tests/src/com/odin2/gameassistant/tests/HostTestMain.java"

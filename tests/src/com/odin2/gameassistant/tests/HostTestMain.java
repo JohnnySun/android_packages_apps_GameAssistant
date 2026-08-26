@@ -5,6 +5,7 @@ import com.odin2.gameassistant.overlay.ControllerKey;
 import com.odin2.gameassistant.overlay.MenuOutcome;
 import com.odin2.gameassistant.overlay.OverlayItem;
 import com.odin2.gameassistant.overlay.OverlayMenuModel;
+import com.odin2.gameassistant.overlay.PerformanceModes;
 import com.odin2.gameassistant.profile.GameProfile;
 import com.odin2.gameassistant.profile.PerGameProfileResolver;
 import com.odin2.gameassistant.runtime.ReceiverLifecycle;
@@ -31,6 +32,8 @@ public final class HostTestMain {
         overlayCancelAlwaysDismisses();
         overlayWithNothingSelectableIsInert();
         overlayReportsIgnoredWhenNothingChanged();
+        performanceModesRoundTripThroughTheServiceEncoding();
+        anUnreadablePerformanceModeOpensOnSystemManaged();
         System.out.println("GameAssistant host tests passed");
     }
 
@@ -149,6 +152,33 @@ public final class HostTestMain {
         assertEquals(1, scheduler.cancelCount, "stop cancels retry");
         assertEquals(1, connector.unbindCount, "stop does not re-unbind disconnected service");
         assertFalse(controller.isConnected(), "stopped state");
+    }
+
+    private static void performanceModesRoundTripThroughTheServiceEncoding() {
+        // The service owns this encoding. If a mode is ever inserted, the row
+        // must not quietly start sending the wrong number.
+        assertEquals(List.of("system", "normal", "performance", "high"),
+                PerformanceModes.labels(), "the row offers every service mode");
+
+        for (int index = 0; index < PerformanceModes.labels().size(); index++) {
+            int serviceValue = PerformanceModes.serviceValueAt(index);
+            assertTrue(PerformanceModes.indexOfServiceValue(serviceValue) == index,
+                    "position " + index + " round trips through the service value");
+        }
+
+        assertThrows(IllegalArgumentException.class,
+                () -> PerformanceModes.serviceValueAt(PerformanceModes.labels().size()),
+                "a position past the end is a programming error, not a default");
+    }
+
+    private static void anUnreadablePerformanceModeOpensOnSystemManaged() {
+        // currentServiceValue() answers -1 when the daemon cannot be reached,
+        // and the daemon reports modes we may not offer. Neither may open the
+        // row on an arbitrary mode and make the next press look like a no-op.
+        assertTrue(PerformanceModes.indexOfServiceValue(-1) == -1, "-1 is not a mode");
+        assertTrue(PerformanceModes.openingIndex(-1) == 0, "an unreachable daemon opens on system");
+        assertTrue(PerformanceModes.openingIndex(99) == 0, "so does a mode we do not offer");
+        assertTrue(PerformanceModes.openingIndex(2) == 2, "a known mode opens on itself");
     }
 
     private static void assertTrue(boolean value, String message) {

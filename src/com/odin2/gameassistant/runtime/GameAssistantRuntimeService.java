@@ -14,6 +14,9 @@ import com.odin2.gameassistant.foreground.TaskStackForegroundGameMonitor;
 import com.odin2.gameassistant.overlay.GameOverlayWindow;
 import com.odin2.gameassistant.overlay.OverlayItem;
 import com.odin2.gameassistant.overlay.OverlayMenuModel;
+import com.odin2.gameassistant.overlay.PerformanceGateway;
+import com.odin2.gameassistant.overlay.PerformanceModes;
+import com.odin2.gameassistant.platform.AidlPerformanceGateway;
 import com.odin2.gameassistant.profile.EmptyProfileStore;
 import com.odin2.gameassistant.profile.PerGameProfileResolver;
 import com.odin2.gameassistant.touchmapping.AndroidTouchMappingBinderAdapter;
@@ -29,6 +32,8 @@ public final class GameAssistantRuntimeService extends Service {
     public static final String ACTION_TOGGLE_OVERLAY =
             "com.odin2.gameassistant.action.TOGGLE_OVERLAY";
     private static final String TAG = "GameAssistantRuntime";
+    private static final String PERFORMANCE_ROW = "performance";
+    private static final String TOUCH_MAPPING_ROW = "touch_mapping";
     private static final long INITIAL_RECONNECT_DELAY_MILLIS = 1_000;
     private static final long MAXIMUM_RECONNECT_DELAY_MILLIS = 60_000;
 
@@ -49,6 +54,7 @@ public final class GameAssistantRuntimeService extends Service {
     private TouchMappingConnectionController touchMappingConnection;
     private AndroidTouchMappingBinderAdapter touchMappingAdapter;
     private GameOverlayWindow overlay;
+    private PerformanceGateway performanceGateway;
 
     @Override
     public void onCreate() {
@@ -88,8 +94,8 @@ public final class GameAssistantRuntimeService extends Service {
                 new ReconnectBackoff(
                         INITIAL_RECONNECT_DELAY_MILLIS, MAXIMUM_RECONNECT_DELAY_MILLIS));
 
-        overlay = new GameOverlayWindow(this, item -> Log.d(
-                TAG, "overlay item changed: " + item.id() + "=" + item.value()));
+        performanceGateway = new AidlPerformanceGateway();
+        overlay = new GameOverlayWindow(this, this::applyItem);
 
         foregroundMonitor.start();
         touchMappingConnection.start();
@@ -106,9 +112,33 @@ public final class GameAssistantRuntimeService extends Service {
     private OverlayMenuModel buildMenu() {
         boolean touchMappingAvailable =
                 touchMappingAdapter != null && touchMappingAdapter.isAvailable();
+        // The row opens on what the daemon reports, not on a remembered value.
+        // The daemon is the thing that actually holds the mode, and a menu that
+        // opened on a stale guess would let one press appear to change nothing.
+        int reported = performanceGateway.currentServiceValue();
+        boolean performanceReachable = reported >= 0;
         return new OverlayMenuModel(List.of(
-                new OverlayItem("performance", List.of("normal", "performance", "high"), 0, true),
-                new OverlayItem("touch_mapping", List.of("off", "on"), 0, touchMappingAvailable)));
+                new OverlayItem(PERFORMANCE_ROW, PerformanceModes.labels(),
+                        PerformanceModes.openingIndex(reported), performanceReachable),
+                new OverlayItem(TOUCH_MAPPING_ROW, List.of("off", "on"), 0, touchMappingAvailable)));
+    }
+
+    /**
+     * Applies a row the user just changed.
+     *
+     * <p>A refused change is logged and the row is left showing the new value
+     * until the overlay is reopened, when it re-reads the daemon. Silently
+     * snapping the row back would look like a dropped button press.
+     */
+    private void applyItem(OverlayItem item) {
+        if (!PERFORMANCE_ROW.equals(item.id())) {
+            Log.d(TAG, "no handler yet for overlay row " + item.id());
+            return;
+        }
+        int serviceValue = PerformanceModes.serviceValueAt(item.valueIndex());
+        if (!performanceGateway.applyServiceValue(serviceValue)) {
+            Log.w(TAG, "the performance daemon refused mode " + serviceValue);
+        }
     }
 
     private void toggleOverlay() {

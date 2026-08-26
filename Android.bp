@@ -6,6 +6,9 @@ android_app {
     manifest: "AndroidManifest.xml",
     certificate: "platform",
     platform_apis: true,
+    static_libs: [
+        "com.ayn.performance-java",
+    ],
 }
 
 java_test_host {
@@ -16,6 +19,11 @@ java_test_host {
         "src/com/odin2/gameassistant/runtime/ReceiverLifecycle.java",
         "src/com/odin2/gameassistant/touchmapping/ReconnectBackoff.java",
         "src/com/odin2/gameassistant/touchmapping/TouchMappingConnectionController.java",
+        "src/com/odin2/gameassistant/overlay/ControllerKey.java",
+        "src/com/odin2/gameassistant/overlay/MenuOutcome.java",
+        "src/com/odin2/gameassistant/overlay/OverlayItem.java",
+        "src/com/odin2/gameassistant/overlay/OverlayMenuModel.java",
+        "src/com/odin2/gameassistant/overlay/PerformanceModes.java",
         "tests/src/**/*.java",
     ],
     test_options: {
