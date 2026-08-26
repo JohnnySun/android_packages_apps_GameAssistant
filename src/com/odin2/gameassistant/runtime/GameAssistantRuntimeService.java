@@ -11,17 +11,23 @@ import android.os.Looper;
 import android.util.Log;
 import com.odin2.gameassistant.foreground.ForegroundGameCoordinator;
 import com.odin2.gameassistant.foreground.TaskStackForegroundGameMonitor;
+import com.odin2.gameassistant.overlay.GameOverlayWindow;
+import com.odin2.gameassistant.overlay.OverlayItem;
+import com.odin2.gameassistant.overlay.OverlayMenuModel;
 import com.odin2.gameassistant.profile.EmptyProfileStore;
 import com.odin2.gameassistant.profile.PerGameProfileResolver;
 import com.odin2.gameassistant.touchmapping.AndroidTouchMappingBinderAdapter;
 import com.odin2.gameassistant.touchmapping.HandlerScheduler;
 import com.odin2.gameassistant.touchmapping.ReconnectBackoff;
 import com.odin2.gameassistant.touchmapping.TouchMappingConnectionController;
+import java.util.List;
 
 /** User-enabled, event-driven Stage 1 runtime. */
 public final class GameAssistantRuntimeService extends Service {
     public static final String ACTION_REFRESH_ACTIVE_PROFILE =
             "com.odin2.gameassistant.action.REFRESH_ACTIVE_PROFILE";
+    public static final String ACTION_TOGGLE_OVERLAY =
+            "com.odin2.gameassistant.action.TOGGLE_OVERLAY";
     private static final String TAG = "GameAssistantRuntime";
     private static final long INITIAL_RECONNECT_DELAY_MILLIS = 1_000;
     private static final long MAXIMUM_RECONNECT_DELAY_MILLIS = 60_000;
@@ -29,9 +35,11 @@ public final class GameAssistantRuntimeService extends Service {
     private final BroadcastReceiver refreshReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            if (ACTION_REFRESH_ACTIVE_PROFILE.equals(intent.getAction())
-                    && foregroundMonitor != null) {
+            String action = intent.getAction();
+            if (ACTION_REFRESH_ACTIVE_PROFILE.equals(action) && foregroundMonitor != null) {
                 foregroundMonitor.refresh();
+            } else if (ACTION_TOGGLE_OVERLAY.equals(action)) {
+                toggleOverlay();
             }
         }
     };
@@ -39,6 +47,8 @@ public final class GameAssistantRuntimeService extends Service {
     private ReceiverLifecycle receiverLifecycle;
     private TaskStackForegroundGameMonitor foregroundMonitor;
     private TouchMappingConnectionController touchMappingConnection;
+    private AndroidTouchMappingBinderAdapter touchMappingAdapter;
+    private GameOverlayWindow overlay;
 
     @Override
     public void onCreate() {
@@ -60,6 +70,7 @@ public final class GameAssistantRuntimeService extends Service {
                     throw new IllegalArgumentException("runtime receiver must not be exported");
                 }
                 IntentFilter filter = new IntentFilter(ACTION_REFRESH_ACTIVE_PROFILE);
+                filter.addAction(ACTION_TOGGLE_OVERLAY);
                 registerReceiver(refreshReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
             }
 
@@ -70,16 +81,45 @@ public final class GameAssistantRuntimeService extends Service {
         });
         receiverLifecycle.start(ReceiverLifecycle.Visibility.NOT_EXPORTED);
 
-        AndroidTouchMappingBinderAdapter adapter =
-                new AndroidTouchMappingBinderAdapter(this);
+        touchMappingAdapter = new AndroidTouchMappingBinderAdapter(this);
         touchMappingConnection = new TouchMappingConnectionController(
-                adapter,
+                touchMappingAdapter,
                 new HandlerScheduler(new Handler(Looper.getMainLooper())),
                 new ReconnectBackoff(
                         INITIAL_RECONNECT_DELAY_MILLIS, MAXIMUM_RECONNECT_DELAY_MILLIS));
 
+        overlay = new GameOverlayWindow(this, item -> Log.d(
+                TAG, "overlay item changed: " + item.id() + "=" + item.value()));
+
         foregroundMonitor.start();
         touchMappingConnection.start();
+    }
+
+    /**
+     * The rows the overlay shows.
+     *
+     * <p>Touch mapping is disabled rather than hidden when the component does
+     * not resolve, which the Stage 1 connector already determines. That is the
+     * case the model's skip-disabled navigation exists for, and it is real on
+     * this device: the stock TouchMapping app was removed.
+     */
+    private OverlayMenuModel buildMenu() {
+        boolean touchMappingAvailable =
+                touchMappingAdapter != null && touchMappingAdapter.isAvailable();
+        return new OverlayMenuModel(List.of(
+                new OverlayItem("performance", List.of("normal", "performance", "high"), 0, true),
+                new OverlayItem("touch_mapping", List.of("off", "on"), 0, touchMappingAvailable)));
+    }
+
+    private void toggleOverlay() {
+        if (overlay == null) {
+            return;
+        }
+        if (overlay.isShowing()) {
+            overlay.hide();
+        } else {
+            overlay.show(buildMenu());
+        }
     }
 
     @Override
@@ -89,6 +129,9 @@ public final class GameAssistantRuntimeService extends Service {
 
     @Override
     public void onDestroy() {
+        if (overlay != null) {
+            overlay.hide();
+        }
         if (touchMappingConnection != null) {
             touchMappingConnection.stop();
         }

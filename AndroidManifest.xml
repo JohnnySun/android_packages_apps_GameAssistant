@@ -3,6 +3,8 @@
     package="com.odin2.gameassistant">
 
     <uses-permission android:name="android.permission.MANAGE_ACTIVITY_TASKS" />
+    <!-- The overlay draws over the running game as TYPE_APPLICATION_OVERLAY. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <application
         android:allowBackup="false"
