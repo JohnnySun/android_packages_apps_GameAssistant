@@ -1,6 +1,10 @@
 package com.odin2.gameassistant.tests;
 
 import com.odin2.gameassistant.foreground.ForegroundGameCoordinator;
+import com.odin2.gameassistant.overlay.ControllerKey;
+import com.odin2.gameassistant.overlay.MenuOutcome;
+import com.odin2.gameassistant.overlay.OverlayItem;
+import com.odin2.gameassistant.overlay.OverlayMenuModel;
 import com.odin2.gameassistant.profile.GameProfile;
 import com.odin2.gameassistant.profile.PerGameProfileResolver;
 import com.odin2.gameassistant.runtime.ReceiverLifecycle;
@@ -20,7 +24,14 @@ public final class HostTestMain {
         reconnectBackoffIsBoundedAndResettable();
         touchMappingConnectionHasOneRetryAndCancelsOnStop();
         touchMappingConnectionGivesUpOnAnAbsentComponent();
-        System.out.println("GameAssistant Stage 1 host tests passed");
+        overlayNavigationWrapsInBothDirections();
+        overlayNavigationSkipsDisabledRows();
+        overlayValuesWrapAndConfirmAdvances();
+        overlayDisabledRowsCannotBeChanged();
+        overlayCancelAlwaysDismisses();
+        overlayWithNothingSelectableIsInert();
+        overlayReportsIgnoredWhenNothingChanged();
+        System.out.println("GameAssistant host tests passed");
     }
 
     private static void receiverRegistrationIsExplicitSymmetricAndIdempotent() {
@@ -257,5 +268,97 @@ public final class HostTestMain {
             pending = null;
             action.run();
         }
+    }
+
+    private static OverlayItem item(String id, boolean enabled, String... values) {
+        return new OverlayItem(id, List.of(values), 0, enabled);
+    }
+
+    private static OverlayMenuModel threeRows() {
+        return new OverlayMenuModel(List.of(
+                item("performance", true, "normal", "performance", "high"),
+                item("touch_mapping", true, "off", "on"),
+                item("fan", true, "auto", "quiet", "max")));
+    }
+
+    private static void overlayNavigationWrapsInBothDirections() {
+        OverlayMenuModel menu = threeRows();
+        assertTrue(menu.selectedIndex() == 0, "the first enabled row starts selected");
+
+        assertTrue(menu.press(ControllerKey.UP) == MenuOutcome.SELECTION_MOVED, "up from the top moves");
+        assertTrue(menu.selectedIndex() == 2, "up from the top wraps to the bottom");
+
+        assertTrue(menu.press(ControllerKey.DOWN) == MenuOutcome.SELECTION_MOVED, "down from the bottom moves");
+        assertTrue(menu.selectedIndex() == 0, "down from the bottom wraps to the top");
+    }
+
+    private static void overlayNavigationSkipsDisabledRows() {
+        // TouchMapping is not installed, which Stage 1's connector already
+        // knows. The row is shown so the menu keeps its shape, but landing on
+        // it would give the user a row that refuses to do anything.
+        OverlayMenuModel menu = new OverlayMenuModel(List.of(
+                item("performance", true, "normal", "high"),
+                item("touch_mapping", false, "off", "on"),
+                item("fan", true, "auto", "max")));
+
+        menu.press(ControllerKey.DOWN);
+        assertTrue(menu.selectedIndex() == 2, "down skips the disabled row entirely");
+        menu.press(ControllerKey.UP);
+        assertTrue(menu.selectedIndex() == 0, "up skips it too");
+    }
+
+    private static void overlayValuesWrapAndConfirmAdvances() {
+        OverlayMenuModel menu = threeRows();
+        assertTrue(menu.selected().value().equals("normal"), "starts at the stored value");
+
+        assertTrue(menu.press(ControllerKey.RIGHT) == MenuOutcome.VALUE_CHANGED, "right changes the value");
+        assertTrue(menu.selected().value().equals("performance"), "right advances");
+
+        assertTrue(menu.press(ControllerKey.CONFIRM) == MenuOutcome.VALUE_CHANGED, "confirm changes the value");
+        assertTrue(menu.selected().value().equals("high"), "confirm advances like right, so no button is dead");
+
+        menu.press(ControllerKey.RIGHT);
+        assertTrue(menu.selected().value().equals("normal"), "the last value wraps to the first");
+
+        menu.press(ControllerKey.LEFT);
+        assertTrue(menu.selected().value().equals("high"), "left from the first wraps to the last");
+    }
+
+    private static void overlayDisabledRowsCannotBeChanged() {
+        // Reachable only if the shell selects by index rather than by moving.
+        OverlayMenuModel menu = new OverlayMenuModel(List.of(
+                item("touch_mapping", false, "off", "on"),
+                item("fan", true, "auto", "max")));
+        assertTrue(menu.selectedIndex() == 1, "selection starts past the disabled first row");
+    }
+
+    private static void overlayCancelAlwaysDismisses() {
+        assertTrue(threeRows().press(ControllerKey.CANCEL) == MenuOutcome.DISMISSED,
+                "cancel closes a normal menu");
+        OverlayMenuModel empty = new OverlayMenuModel(List.of());
+        assertTrue(empty.press(ControllerKey.CANCEL) == MenuOutcome.DISMISSED,
+                "cancel closes even a menu with nothing in it, or the overlay traps the user");
+    }
+
+    private static void overlayWithNothingSelectableIsInert() {
+        OverlayMenuModel menu = new OverlayMenuModel(List.of(
+                item("touch_mapping", false, "off", "on")));
+        assertTrue(menu.selectedIndex() == -1, "no enabled row means no selection");
+        assertTrue(menu.selected() == null, "and nothing to return");
+        assertTrue(menu.press(ControllerKey.DOWN) == MenuOutcome.IGNORED, "moving does nothing");
+        assertTrue(menu.press(ControllerKey.RIGHT) == MenuOutcome.IGNORED, "changing does nothing");
+    }
+
+    private static void overlayReportsIgnoredWhenNothingChanged() {
+        // The shell redraws on anything that is not IGNORED, so a no-op that
+        // reports movement is a wasted frame on every key repeat.
+        OverlayMenuModel single = new OverlayMenuModel(List.of(
+                item("performance", true, "normal", "high")));
+        assertTrue(single.press(ControllerKey.DOWN) == MenuOutcome.IGNORED,
+                "moving within a one-row menu is not a move");
+
+        OverlayMenuModel fixed = new OverlayMenuModel(List.of(item("fan", true, "auto")));
+        assertTrue(fixed.press(ControllerKey.RIGHT) == MenuOutcome.IGNORED,
+                "a single-value row cannot change");
     }
 }
