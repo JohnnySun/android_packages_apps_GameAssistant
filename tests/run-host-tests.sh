@@ -28,6 +28,7 @@ trap 'rm -rf "$test_dir"' EXIT
 sources=(
   "$repo_dir/src/com/odin2/gameassistant/runtime/ReceiverLifecycle.java"
   "$repo_dir/src/com/odin2/gameassistant/profile/GameProfile.java"
+  "$repo_dir/src/com/odin2/gameassistant/profile/InMemoryProfileStore.java"
   "$repo_dir/src/com/odin2/gameassistant/profile/ProfileStore.java"
   "$repo_dir/src/com/odin2/gameassistant/profile/PerGameProfileResolver.java"
   "$repo_dir/src/com/odin2/gameassistant/foreground/ForegroundGameCoordinator.java"

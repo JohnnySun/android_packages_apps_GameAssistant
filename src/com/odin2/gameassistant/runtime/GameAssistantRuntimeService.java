@@ -18,8 +18,10 @@ import com.odin2.gameassistant.overlay.PerformanceGateway;
 import com.odin2.gameassistant.overlay.PerformanceModes;
 import com.odin2.gameassistant.platform.AidlPerformanceGateway;
 import com.odin2.gameassistant.platform.ControllerChordListener;
-import com.odin2.gameassistant.profile.EmptyProfileStore;
+import com.odin2.gameassistant.platform.PreferencesProfileStore;
+import com.odin2.gameassistant.profile.GameProfile;
 import com.odin2.gameassistant.profile.PerGameProfileResolver;
+import com.odin2.gameassistant.profile.ProfileStore;
 import com.odin2.gameassistant.touchmapping.AndroidTouchMappingBinderAdapter;
 import com.odin2.gameassistant.touchmapping.HandlerScheduler;
 import com.odin2.gameassistant.touchmapping.ReconnectBackoff;
@@ -57,17 +59,18 @@ public final class GameAssistantRuntimeService extends Service {
     private GameOverlayWindow overlay;
     private PerformanceGateway performanceGateway;
     private ControllerChordListener chordListener;
+    private ProfileStore profileStore;
+    private String activePackage = "";
 
     @Override
     public void onCreate() {
         super.onCreate();
 
         PerGameProfileResolver profileResolver =
-                new PerGameProfileResolver(new EmptyProfileStore());
+                new PerGameProfileResolver(new PreferencesProfileStore(this));
+        profileStore = new PreferencesProfileStore(this);
         ForegroundGameCoordinator coordinator = new ForegroundGameCoordinator(
-                profileResolver,
-                (packageName, profile) -> Log.d(
-                        TAG, "Active package changed; profile=" + profile.id()));
+                profileResolver, this::onActiveProfileChanged);
         foregroundMonitor = new TaskStackForegroundGameMonitor(coordinator);
 
         receiverLifecycle = new ReceiverLifecycle(new ReceiverLifecycle.Registrar() {
@@ -144,6 +147,38 @@ public final class GameAssistantRuntimeService extends Service {
         int serviceValue = PerformanceModes.serviceValueAt(item.valueIndex());
         if (!performanceGateway.applyServiceValue(serviceValue)) {
             Log.w(TAG, "the performance daemon refused mode " + serviceValue);
+            return;
+        }
+        // Remember it against whatever is in front, so the choice comes back
+        // the next time that game does. With nothing in front there is no game
+        // to remember it for, and a mode set from the launcher is a one-off.
+        if (!activePackage.isEmpty() && profileStore != null) {
+            GameProfile current = profileStore.findByPackageName(activePackage);
+            GameProfile base = current == null
+                    ? new GameProfile(activePackage, false, GameProfile.PERFORMANCE_UNSET)
+                    : current;
+            profileStore.save(activePackage, base.withPerformanceServiceValue(serviceValue));
+            Log.d(TAG, "remembered mode " + serviceValue + " for " + activePackage);
+        }
+    }
+
+    /**
+     * A different game came to the foreground.
+     *
+     * <p>A profile with no performance preference is left alone rather than
+     * applied. Switching to a game that was never configured must not undo the
+     * mode chosen for the last one - the absence of a setting is not a setting.
+     */
+    private void onActiveProfileChanged(String packageName, GameProfile profile) {
+        activePackage = packageName == null ? "" : packageName;
+        if (!profile.hasPerformancePreference()) {
+            Log.d(TAG, "active package " + activePackage + " has no performance preference");
+            return;
+        }
+        int wanted = profile.performanceServiceValue();
+        Log.d(TAG, "applying performance mode " + wanted + " for " + activePackage);
+        if (!performanceGateway.applyServiceValue(wanted)) {
+            Log.w(TAG, "the performance daemon refused mode " + wanted);
         }
     }
 

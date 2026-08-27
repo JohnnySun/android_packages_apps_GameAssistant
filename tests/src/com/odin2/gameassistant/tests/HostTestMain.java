@@ -7,7 +7,9 @@ import com.odin2.gameassistant.overlay.OverlayItem;
 import com.odin2.gameassistant.overlay.OverlayMenuModel;
 import com.odin2.gameassistant.overlay.PerformanceModes;
 import com.odin2.gameassistant.profile.GameProfile;
+import com.odin2.gameassistant.profile.InMemoryProfileStore;
 import com.odin2.gameassistant.profile.PerGameProfileResolver;
+import com.odin2.gameassistant.profile.ProfileStore;
 import com.odin2.gameassistant.runtime.ReceiverLifecycle;
 import com.odin2.gameassistant.touchmapping.ReconnectBackoff;
 import com.odin2.gameassistant.touchmapping.TouchMappingConnectionController;
@@ -34,6 +36,9 @@ public final class HostTestMain {
         overlayReportsIgnoredWhenNothingChanged();
         performanceModesRoundTripThroughTheServiceEncoding();
         anUnreadablePerformanceModeOpensOnSystemManaged();
+        anUnconfiguredGameHasNoPerformanceOpinion();
+        aSavedProfileComesBackForThatGameOnly();
+        savingIsRefusedWithoutAPackage();
         System.out.println("GameAssistant host tests passed");
     }
 
@@ -67,9 +72,10 @@ public final class HostTestMain {
     }
 
     private static void profilesResolveWithoutLegacyDatabaseAssumptions() {
-        GameProfile custom = new GameProfile("game-a", true);
-        PerGameProfileResolver resolver = new PerGameProfileResolver(
-                packageName -> "game.package".equals(packageName) ? custom : null);
+        GameProfile custom = new GameProfile("game-a", true, GameProfile.PERFORMANCE_UNSET);
+        ProfileStore store = new InMemoryProfileStore();
+        store.save("game.package", custom);
+        PerGameProfileResolver resolver = new PerGameProfileResolver(store);
         assertSame(custom, resolver.resolve("game.package"), "stored profile");
         assertSame(GameProfile.DEFAULT, resolver.resolve("missing"), "missing profile");
         assertSame(GameProfile.DEFAULT, resolver.resolve(""), "empty package");
@@ -77,7 +83,7 @@ public final class HostTestMain {
 
     private static void foregroundUpdatesAreEventDrivenAndDeduplicated() {
         List<String> packages = new ArrayList<>();
-        PerGameProfileResolver resolver = new PerGameProfileResolver(packageName -> null);
+        PerGameProfileResolver resolver = new PerGameProfileResolver(new InMemoryProfileStore());
         ForegroundGameCoordinator coordinator = new ForegroundGameCoordinator(
                 resolver, (packageName, profile) -> packages.add(packageName));
         coordinator.onForegroundPackageChanged("game.one");
@@ -179,6 +185,44 @@ public final class HostTestMain {
         assertTrue(PerformanceModes.openingIndex(-1) == 0, "an unreachable daemon opens on system");
         assertTrue(PerformanceModes.openingIndex(99) == 0, "so does a mode we do not offer");
         assertTrue(PerformanceModes.openingIndex(2) == 2, "a known mode opens on itself");
+    }
+
+    private static void anUnconfiguredGameHasNoPerformanceOpinion() {
+        // The distinction the whole per-game feature rests on. A game that was
+        // never configured must leave the mode alone; a game configured to
+        // system-managed must pull it back. Collapsing the two makes every
+        // launch undo the previous game's choice.
+        GameProfile fresh = GameProfile.DEFAULT;
+        assertFalse(fresh.hasPerformancePreference(), "an unconfigured game has no opinion");
+        assertEquals(GameProfile.PERFORMANCE_UNSET, fresh.performanceServiceValue(),
+                "and its value is the unset marker");
+
+        GameProfile systemManaged = fresh.withPerformanceServiceValue(0);
+        assertTrue(systemManaged.hasPerformancePreference(),
+                "choosing system-managed is an opinion, not the absence of one");
+    }
+
+    private static void aSavedProfileComesBackForThatGameOnly() {
+        ProfileStore store = new InMemoryProfileStore();
+        PerGameProfileResolver resolver = new PerGameProfileResolver(store);
+
+        store.save("com.example.one", new GameProfile("com.example.one", false, 3));
+        assertEquals(3, resolver.resolve("com.example.one").performanceServiceValue(),
+                "the saved mode comes back");
+        assertFalse(resolver.resolve("com.example.two").hasPerformancePreference(),
+                "another game is unaffected");
+        assertFalse(resolver.resolve("").hasPerformancePreference(),
+                "and so is no game at all");
+    }
+
+    private static void savingIsRefusedWithoutAPackage() {
+        // The overlay can be opened from the launcher, where there is no game
+        // to remember a choice against.
+        ProfileStore store = new InMemoryProfileStore();
+        store.save("", new GameProfile("x", false, 2));
+        store.save(null, new GameProfile("x", false, 2));
+        assertTrue(store.findByPackageName("") == null, "an empty package stores nothing");
+        assertTrue(store.findByPackageName(null) == null, "and neither does a null one");
     }
 
     private static void assertTrue(boolean value, String message) {
